@@ -1,4 +1,36 @@
+const NEO_CONTROLLER_DATASHEET = {
+  name: 'Sigenergy SigenStor Neo EC – Technische fiche',
+  url: 'https://wwwstatic.sigenergy.com/upload/2026-09-21/1789970505710_e41e9a67-b4d4-4b69-90d9-638900e90b8e.pdf',
+};
+const NEO_DOWNLOADS = {
+  name: 'Sigenergy SigenStor Neo – Handleidingen',
+  url: 'https://www.sigenergy.com/en/support/download',
+};
+const APEX_IMAGES = 'https://cdn.shopify.com/s/files/1/0956/2203/7891/files/';
+const NEO_SYSTEM_PHOTO = `${APEX_IMAGES}Solar_webshop_productfoto_s_43.png?v=1793884760`;
+
+const NEO_CONTROLLER_PHOTOS = {
+  '4.6 sp': 'SigenStorNeoBAT8.0_5858785b-f1b8-41a1-9362-ab1d802aa66b.png?v=1796052910',
+  '6.0 tp': 'SigenStorNeoEC6kwTP.png?v=1787212195',
+  '8.0 tp': 'SigenStorNeoEC8kwTP.png?v=1787211192',
+  '10.0 tp': 'SigenStorNeoEC10.0TP.png?v=1787210501',
+  '12.0 tp': 'SigenStorNeoEC12.0TP.png?v=1787210132',
+};
+
 const STATIC_PRODUCT_MEDIA = {
+  ...Object.fromEntries(Object.entries(NEO_CONTROLLER_PHOTOS).map(([version, photo]) => [
+    `sigenstor neo ec ${version}`,
+    { photos: [`${APEX_IMAGES}${photo}`, NEO_SYSTEM_PHOTO], datasheets: [NEO_CONTROLLER_DATASHEET, NEO_DOWNLOADS] },
+  ])),
+  'sigenstor neo bat 8.0': {
+    photos: [`${APEX_IMAGES}SigenStorNeoBAT8.0.png?v=1787207995`, NEO_SYSTEM_PHOTO],
+    datasheets: [{
+      name: 'Sigenergy SigenStor Neo BAT 8.0 – Technische fiche',
+      url: 'https://wwwstatic.sigenergy.com/upload/2026-10-12/1791797632897_28434cd6-862c-4c2b-affe-be9cebfc97c1.pdf',
+    }, NEO_DOWNLOADS],
+  },
+  'sigenstor neo installation kit for ground-mounted': { datasheets: [NEO_DOWNLOADS] },
+  'sigenstor neo installation kit for wall-mounted': { datasheets: [NEO_DOWNLOADS] },
   marstekVenusE: {
     photos: Array.from({ length: 6 }, (_, index) => 'assets/products/marstek/marstek-' + (index + 1) + '.jpg'),
     datasheets: [
@@ -99,6 +131,8 @@ const STATIC_PRODUCT_MEDIA = {
 };
 
 function staticProductMediaKey(product) {
+  const model = String(product?.model || '').trim().toLowerCase();
+  if (model.startsWith('sigenstor neo')) return model;
   const haystack = [product?.brand, product?.model, product?.description].filter(Boolean).join(' ').toLowerCase();
   if (/\bvenus\s*e(?:\s*v?3(?:\.0)?)?\s*$/.test(haystack)) return 'marstekVenusE';
   if (haystack.includes('ab3000l')) return 'ab3000l';

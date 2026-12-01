@@ -25,4 +25,15 @@ describe('product static media links', () => {
     expect(staticProductPhotos({ model: 'Sigenergy SigenStor' })).not.toHaveLength(0);
     expect(staticProductPhotos({ model: 'Sigenergy Sigen Energy Meter' })).toHaveLength(0);
   });
+
+  it('uses the specific Neo media instead of the original SigenStor fallback', () => {
+    const inverter = { model: 'SigenStor Neo EC 8.0 TP' };
+    const battery = { model: 'SigenStor Neo BAT 8.0' };
+    const kit = { model: 'SigenStor Neo Installation Kit for Wall-Mounted' };
+    expect(staticProductPhotos(inverter)[0].downloadUrl).toContain('SigenStorNeoEC8kwTP');
+    expect(staticProductDatasheets(inverter)[0].downloadUrl).toContain('1789970505710');
+    expect(staticProductDatasheets(battery)[0].downloadUrl).toContain('1791797632897');
+    expect(staticProductPhotos(kit)).toHaveLength(0);
+    expect(staticProductPhotos({ model: 'SigenStor Neo onbekend' })).toHaveLength(0);
+  });
 });
