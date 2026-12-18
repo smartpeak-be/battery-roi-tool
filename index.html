@@ -55,8 +55,16 @@
   <span class="pb-customer">👤 <span id="pbCustomer">…</span></span>
   <span id="pbStatusChip"></span>
   <button type="button" class="btn btn-secondary" id="pbCsvBtn" style="font-size:0.85rem;padding:4px 10px;">📁 CSV</button>
-  <input type="file" id="pbCsvFile" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel,text/plain,application/octet-stream" style="display:none;" />
   <a class="pb-back" href="dashboard.html">← Terug naar dashboard</a>
+</div>
+
+<div class="card" id="projectCsvCard" style="display:none;">
+  <h2><i class="fa-solid fa-folder-open" aria-hidden="true"></i> Verbruikshistoriek</h2>
+  <div class="form-group">
+    <label for="pbCsvFile">Fluvius CSV opladen of vervangen</label>
+    <input type="file" id="pbCsvFile" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel,text/plain,application/octet-stream" />
+    <p id="projectCsvStatus" role="status" aria-live="polite"></p>
+  </div>
 </div>
 
 <div id="projectMissingCsv" class="card alert alert-warning" style="display:none;">
@@ -244,6 +252,6 @@
 <!-- TOAST -->
 <div id="toast"></div>
 
-<script type="module" src="assets/js/pages/index-app.js?v=8"></script>
+<script type="module" src="assets/js/pages/index-app.js?v=9"></script>
 </body>
 </html>

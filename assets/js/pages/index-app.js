@@ -1,4 +1,5 @@
-import { extractCsvForStorage, localDateKey } from '../csv.js';
+import { localDateKey } from '../csv.js';
+import { saveProjectCsvFile, projectCsvIsNewer } from '../index/project-csv.js';
 import {
   formatDate, fmt2, fmtEur, renderWithAvg,
   buildAllDaysFromDailyCompact,
@@ -249,7 +250,7 @@ function _compositionMapToMeerkostLines(map) {
   return out;
 }
 
-function _applyLoadedState(state, isCustomer = false) {
+function _applyLoadedState(state, isCustomer = false, renderSavedResults = true) {
   if (!state || ![1,2,3,4,5,6,7].includes(state.v)) { alert('Onbekend of verouderd bestandsformaat.'); return; }
   if (isCustomer) setCustomerProducts(state.customerProducts);
   _restoredCompositionNames = state.v >= 6 && state.compositionNames && typeof state.compositionNames === 'object'
@@ -285,8 +286,10 @@ function _applyLoadedState(state, isCustomer = false) {
     });
     loadConfigs().then(() => _populateConfigSelects(f.selectedConfigTypes.filter(t => !isManualConfig(t)), meerkostLines, compositionLines)).catch(() => {});
   }
-  const r = _restoreState(state.r);
-  renderResults(r);
+  if (renderSavedResults) {
+    const r = _restoreState(state.r);
+    renderResults(r);
+  }
 }
 
 function showToast(msg) {
@@ -1596,6 +1599,10 @@ function renderMonthlyTable(d) {
 
 function renderResults(d) {
   _saved = d; // persist for save/share — also read by chart event handlers
+  if (_projectId) {
+    const status = document.getElementById('projectCsvStatus');
+    if (status) status.textContent = 'CSV beschikbaar in dit project.';
+  }
   resetEnergyChartState();
   document.getElementById('results').style.display = 'block';
   if (_projectId) {
@@ -2265,6 +2272,11 @@ async function loadProjectIntoUI(id) {
     // managed via the project banner's "📁 CSV" button (plus the missing-CSV prompt).
     const csvCard = document.getElementById('csvUploadCard');
     if (csvCard) csvCard.style.display = 'none';
+    document.getElementById('projectCsvCard').style.display = '';
+    const csvIsNewer = projectCsvIsNewer(proj);
+    document.getElementById('projectCsvStatus').textContent = !proj.csvUpload
+      ? 'Nog geen CSV opgeladen.'
+      : csvIsNewer ? 'CSV gewijzigd. Klik op Bereken om de resultaten bij te werken.' : 'CSV beschikbaar in dit project.';
 
     // Render banner
     document.getElementById('pbName').textContent     = getProjectLabel(proj);
@@ -2285,7 +2297,11 @@ async function loadProjectIntoUI(id) {
       const prevSuppressProjectCalcAutoSave = _suppressProjectCalcAutoSave;
       _suppressProjectCalcAutoSave = true;
       try {
-        _applyLoadedState(restored);
+        _applyLoadedState(restored, false, !csvIsNewer);
+        if (csvIsNewer) {
+          _saved = null;
+          document.getElementById('results').style.display = 'none';
+        }
       } finally {
         _suppressProjectCalcAutoSave = prevSuppressProjectCalcAutoSave;
       }
@@ -2322,52 +2338,50 @@ function wireProjectCsvUpload() {
   const fileInput = document.getElementById('pbCsvFile');
   const headerBtn = document.getElementById('pbCsvBtn');
   const missingBtn = document.getElementById('missingCsvBtn');
-
-  function triggerFilePicker(replace) {
-    fileInput.dataset.replace = replace ? '1' : '0';
+  const status = document.getElementById('projectCsvStatus');
+  // Auth changes may reload project state: do not register duplicate handlers.
+  if (fileInput.dataset.wired) return;
+  fileInput.dataset.wired = '1';
+  const triggerFilePicker = () => {
     fileInput.value = '';
     fileInput.click();
-  }
-
-  headerBtn.addEventListener('click', () => triggerFilePicker(/*replace*/ true));
-  if (missingBtn) missingBtn.addEventListener('click', () => triggerFilePicker(/*replace*/ false));
+  };
+  headerBtn.addEventListener('click', triggerFilePicker);
+  if (missingBtn) missingBtn.addEventListener('click', triggerFilePicker);
 
   fileInput.addEventListener('change', async (e) => {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
     if (!file) return;
-    const isReplace = fileInput.dataset.replace === '1' && _projectDoc.csvUpload;
-    if (isReplace) {
-      const ok = await showConfirm({
+    fileInput.disabled = headerBtn.disabled = true;
+    if (missingBtn) missingBtn.disabled = true;
+    try {
+      if (_projectDoc.csvUpload && !(await showConfirm({
         title: 'CSV vervangen?',
-        message: 'Vorige CSV en berekening blijven bewaard tot je opnieuw rekent.',
+        message: 'De vorige berekening blijft opgeslagen. Reken opnieuw met het nieuwe bestand.',
         confirmText: 'Doorgaan',
         variant: 'primary',
-      });
-      if (!ok) return;
-    }
+      }))) return;
 
-    await withSpinner(async () => {
-      try {
-        const text = await file.text();
-        const csvData = extractCsvForStorage(text);
-        await setProjectCsv(_projectId, csvData);
-        // Refetch project + re-render
-        _projectDoc = await getProject(_projectId);
+      await withSpinner(async () => {
+        await _projectCalcWrite;
+        const csvData = await saveProjectCsvFile(file, data => setProjectCsv(_projectId, data));
+        // The write succeeded. Don't restore or auto-save the old calculation
+        // using new daily totals. Keep selected configs and entered parameters.
+        _projectDoc = { ..._projectDoc, csvUpload: csvData };
+        _saved = null;
+        document.getElementById('results').style.display = 'none';
         document.getElementById('projectMissingCsv').style.display = 'none';
-        // Hydrate the saved state with the new CSV but keep the (possibly stale) lastCalcRun.
-        if (_projectDoc.lastCalcRun) {
-          const restored = buildSavedFromProject(_projectDoc);
-          _applyLoadedState(restored);
-        } else {
-          // No prior calc — reset UI to fresh form state.
-          // Future: pre-populate eanCode etc. For Phase 1 we simply tell the user to recompute.
-          alert('CSV opgeslagen. Vul de form in en klik op Bereken om te rekenen.');
-        }
-      } catch (err) {
-        alert('CSV upload mislukt: ' + (err && err.message ? err.message : err));
-        throw err;
-      }
-    }, { message: 'CSV uploaden...' });
+        status.textContent = 'CSV opgeslagen. Klik op Bereken om de resultaten bij te werken.';
+        showToast('CSV opgeslagen');
+      }, { message: 'CSV uploaden...' });
+    } catch (err) {
+      status.textContent = 'CSV upload mislukt: ' + (err?.message || String(err));
+      console.error('CSV upload mislukt:', err);
+    } finally {
+      fileInput.value = '';
+      fileInput.disabled = headerBtn.disabled = false;
+      if (missingBtn) missingBtn.disabled = false;
+    }
   });
 }
 

@@ -63,6 +63,20 @@ service cloud.firestore {
         && daily.injectienacht is list && daily.injectienacht.size() <= 3660;
     }
 
+    // The compact 15-minute series contains 96 pairs of uint16 Wh values per
+    // calendar day (512 base64 characters/day). Bound the payload to leave
+    // room in the 1 MiB Firestore document for daily totals and lead metadata.
+    function isValidQuarterCompact(quarter) {
+      return quarter is map
+        && quarter.keys().hasOnly(['version', 'startDate', 'days', 'slotMinutes', 'whBase64'])
+        && quarter.version == 1
+        && isShortString(quarter.startDate, 10)
+        && quarter.days is int && quarter.days > 0 && quarter.days <= 1500
+        && quarter.slotMinutes == 15
+        && quarter.whBase64 is string
+        && quarter.whBase64.size() == quarter.days * 512;
+    }
+
     function isOptionalLeadResult(data) {
       return !('result' in data)
         || data.result == null
@@ -88,7 +102,7 @@ service cloud.firestore {
     function isValidLeadCreate() {
       let data = request.resource.data;
       return data.keys().hasOnly([
-          'customerName', 'email', 'csvDailyCompact', 'pvInverterKw', 'pricePerKwh',
+          'customerName', 'email', 'csvDailyCompact', 'csvQuarterCompact', 'csvDataGranularity', 'contactOnly', 'pvInverterKw', 'pricePerKwh',
           'houseAgeOver10Years', 'defaultsUsed', 'notes', 'result', 'effectiveBtw',
           'keuring', 'status', 'createdAt', 'hotLeadAt', 'deletedAt', 'resultExpiresAt'
         ])
@@ -98,6 +112,10 @@ service cloud.firestore {
         && data.email.size() <= 254
         && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
         && (!('csvDailyCompact' in data) || isValidDailyCompact(data.csvDailyCompact))
+        && (!('csvDataGranularity' in data) || data.csvDataGranularity in ['daily', 'quarter'])
+        && (!('csvQuarterCompact' in data) || data.csvQuarterCompact == null
+          || ('csvDailyCompact' in data && data.csvDataGranularity == 'quarter' && isValidQuarterCompact(data.csvQuarterCompact)))
+        && (!('contactOnly' in data) || data.contactOnly == true)
         && isOptionalNumber(data, 'pvInverterKw', 0.1, 100)
         && isOptionalNumber(data, 'pricePerKwh', 0.01, 2)
         && isOptionalBool(data, 'houseAgeOver10Years')
@@ -123,7 +141,10 @@ service cloud.firestore {
     }
 
     function isPublicLeadGet() {
+      // Contact form leads have no public result link. Consumption data attached
+      // to them should only be visible to SmartPeak's authenticated staff.
       return resource.data.deletedAt == null
+        && (!('contactOnly' in resource.data) || resource.data.contactOnly != true)
         && (!('resultExpiresAt' in resource.data) || resource.data.resultExpiresAt > request.time);
     }
 
